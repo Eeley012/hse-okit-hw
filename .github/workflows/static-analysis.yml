@@ -47,6 +47,20 @@ jobs:
       - name: 6. bandit
         run: .github/scripts/run_check.sh 06_bandit "bandit (src)" -- bandit -r src
 
+      # системные тесты берут сервер из SERVER_URL; свой сервер поднимаем на
+      # 7100: на 7000 на раннере был ответ 404 на /register (чужой процесс?)
+      - name: Start test server
+        run: |
+          ss -ltn
+          cd server
+          (sleep 3600 | java -jar HomeTask04Java.jar 7100 > ../server.log 2>&1 &)
+          for i in $(seq 1 30); do
+            if curl -s -o /dev/null http://localhost:7100/; then break; fi
+            sleep 1
+          done
+          curl -s -o /dev/null -w "%{http_code}\n" http://localhost:7100/
+          echo "SERVER_URL=http://localhost:7100" >> "$GITHUB_ENV"
+
       - name: 7. pytest
         run: .github/scripts/run_check.sh 07_pytest "unit-тесты (pytest)" -- pytest -v
 
@@ -72,6 +86,7 @@ jobs:
         run: |
           python .github/scripts/build_report.py
           cp REPORT_ANALYSIS.md report/
+          cp server.log report/server.log || echo "server.log нет"
           cat report/report.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload report artifact
