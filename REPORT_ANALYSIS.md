@@ -138,3 +138,8 @@ B404/B603 — для ping нужна системная утилита, без `
 - Версии анализаторов зафиксированы в `requirements-dev.txt`, чтобы результаты были воспроизводимы.
 - Мелкая правка поведения, о которой стоит знать: `OperationResponse.__str__` раньше падал при непустом body
   (`sb()`), теперь работает; `pickle` в `_response_to_string` заменён на `json` (в тестах не используется).
+- Найденный в CI баг, который анализаторы не видят: сервер выдаёт session id начиная с 0, а клиент считал 0 «невалидной
+  сессией» (`if answer and isinstance(...)` в `call_register`, `if not session` в `call_logout`). На чистой БД сервера
+  первая же регистрация падала с `INCORRECT RESPONCE[SUCCEED[0]]`. Исправил на `isinstance(answer, int)` и `session is None`.
+  Из-за того же в `TestServerClientSystem` две проверки `assert account.active_session` заменены на
+  `assert account.active_session is not None` (0 - корректная сессия; больше в тестах ничего не менял).

@@ -125,7 +125,7 @@ class AccountManager:
         response = self._auth().register(login, password)
         if response.code == OperationResponse.SUCCEED:
             answer = response.body
-            if answer and isinstance(answer, int):  # Assuming int instead of Long
+            if isinstance(answer, int):  # int вместо Long; 0 - валидная сессия
                 account = Account(login)
                 account.active_session = answer
                 account.init_data_storage(self.server_accounts_data)
@@ -174,7 +174,7 @@ class AccountManager:
 
     def call_logout(self, account: Account) -> OperationResponse:
         session = account.get_active_session()
-        if not session:
+        if session is None:
             return OperationResponse(code=OperationResponse.NOT_LOGGED)
         response = self._auth().logout(account.get_login(), session)
         match response.code:
