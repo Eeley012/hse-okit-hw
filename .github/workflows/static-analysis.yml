@@ -1,0 +1,82 @@
+name: static-analysis
+
+on:
+  push:
+  pull_request:
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # нужна для системного теста (server/HomeTask04Java.jar)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install dependencies and analyzers
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: 1. black
+        run: .github/scripts/run_check.sh 01_black "black (--check --diff)" -- black --check --diff src
+
+      - name: 2. flake8
+        run: .github/scripts/run_check.sh 02_flake8 "flake8 (без CCR001)" -- flake8 src --extend-ignore=CCR001
+
+      - name: 3. flake8-cognitive-complexity
+        run: .github/scripts/run_check.sh 03_cognitive "flake8-cognitive-complexity (порог 7)" -- flake8 src --max-cognitive-complexity=7 --select=CCR001
+
+      - name: 4. pyrefly
+        run: .github/scripts/run_check.sh 04_pyrefly "pyrefly" -- pyrefly check --python-interpreter-path "$(which python)"
+
+      - name: 5. vulture
+        run: .github/scripts/run_check.sh 05_vulture "vulture (src)" -- vulture src vulture_whitelist.py
+
+      - name: 6. bandit
+        run: .github/scripts/run_check.sh 06_bandit "bandit (src)" -- bandit -r src
+
+      - name: 7. pytest
+        run: .github/scripts/run_check.sh 07_pytest "unit-тесты (pytest)" -- pytest -v
+
+      # повторный прогон ранних проверок после всех шагов (идемпотентность)
+      - name: 8. Повторный прогон шагов 1-6
+        run: |
+          .github/scripts/run_check.sh 08_black_again "повтор: black" -- black --check --diff src
+          .github/scripts/run_check.sh 08_flake8_again "повтор: flake8" -- flake8 src --extend-ignore=CCR001
+          .github/scripts/run_check.sh 08_cognitive_again "повтор: cognitive complexity" -- flake8 src --max-cognitive-complexity=7 --select=CCR001
+          .github/scripts/run_check.sh 08_pyrefly_again "повтор: pyrefly" -- pyrefly check --python-interpreter-path "$(which python)"
+          .github/scripts/run_check.sh 08_vulture_again "повтор: vulture" -- vulture src vulture_whitelist.py
+          .github/scripts/run_check.sh 08_bandit_again "повтор: bandit" -- bandit -r src
+
+      # доп. анализ tests/: на моках и ассертах ожидаемо есть срабатывания,
+      # код возврата честно пишется в отчёт, разбор - в REPORT_ANALYSIS.md
+      - name: 9. Анализ tests/ (информационный)
+        run: |
+          .github/scripts/run_check.sh --info 09_vulture_tests "vulture (tests)" -- vulture tests src vulture_whitelist.py
+          .github/scripts/run_check.sh --info 09_bandit_tests "bandit (tests)" -- bandit -r tests
+
+      - name: Build markdown report
+        if: always()
+        run: |
+          python .github/scripts/build_report.py
+          cp REPORT_ANALYSIS.md report/
+          cat report/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: static-analysis-report
+          path: report/
